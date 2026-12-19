@@ -241,7 +241,7 @@ A source build returns only when the page needs a renderer that OpenUI does not 
 
 ## The plan
 
-Each line is one result. The details and sub-details follow the table.
+Each line is one result. The details and sub-details follow the table. A parked line waits for something outside this repository, and its section names what.
 
 | # | Line | State |
 |---|---|---|
@@ -253,8 +253,8 @@ Each line is one result. The details and sub-details follow the table.
 | 6 | The page is one offline file that OpenUI draws | done |
 | 7 | Each step is one command, and each error names the next command | done |
 | 8 | Tests written first, and a browser check of the page | done |
-| 9 | Measured hours replace estimates | next |
-| 10 | Measured lane time replaces `--ship` | next |
+| 9 | Measured hours are read from a record, never recorded here | parked |
+| 10 | Measured lane time is read from the same record | parked |
 | 11 | Both curves share one chart | next |
 | 12 | The Markdown task list is read too | next |
 | 13 | A lever can be tried before the work is done | next |
@@ -320,20 +320,26 @@ Each line is one result. The details and sub-details follow the table.
   - Two properties hold on seeded random task sets. No schedule finishes before the floor, and without lane time no schedule is slower than the law's curve.
 - A browser opened the demo page from disk: one request, no console error, three tables and one chart.
 
-### 9. Measured hours replace estimates
+### 9 and 10. Measured time is read from a record, never recorded here
 
-- Why: with one hour per task, the limit describes the dependency shape and the levers rank guesses.
-- How: record a start and a finish time when a task changes status, and read them from closed tasks.
-  - Scale the estimates of the open tasks by the ratio of measured to estimated hours in the same feature.
-  - Show the limit as a range when the ratio varies between tasks.
-- Finished when a feature with closed tasks reports a limit that names its source: measured, estimated, or one hour per task.
+- The rule: measured hours and measured lane time come from a record that another tool already writes. This command adds no recorder.
+- Why the numbers matter: with one hour per task, the limit describes the dependency shape and the levers rank guesses. The lane decides the limit once shipping is slow. In the demo with `--ship 2` the lane needs 21 hours and the longest chain 20.
+- Why no recorder: a recorder needs one writer that runs at every status change, and SpecPulse has none.
+  - `/sp-execute` tells the assistant to change a task's status by editing the task file, so no SpecPulse code runs at that moment.
+  - SpecPulse already carries one recorder that no command uses, the five `specpulse/core/llm_*.py` modules. A second one would repeat it.
+- Parked until a project holds a record that states these facts:
 
-### 10. Measured lane time replaces `--ship`
+  | Line | What the record must state | For each |
+  |---|---|---|
+  | 9 | When the work started and when it ended. | Closed task, under the id that its task file carries. |
+  | 10 | When its turn in the shared lane started and ended. | Shipped task or shipped feature. |
 
-- Why: the lane decides the limit once shipping is slow. In the demo with `--ship 2` the lane needs 21 hours and the longest chain 20.
-- How: take the time between a task's last commit and its merge from the git history.
-  - Use the median per feature, and store it in the project's configuration.
-- Finished when the command runs without `--ship` and says where the lane time came from.
+- One record was tried: the `.vbw/record.json` that [VBW](https://github.com/swt-labs/vibe-better-with-claude-code-vbw) writes, read from VBW's own repository at version 2.1.45.
+  - The order fits. A plan becomes a task, its `after` list becomes `depends_on`, and its number of tasks stands in for hours. `analyze()` then ran unchanged on eight milestones, and their limits ranged from 2.08 to 5.17 times.
+  - The time fits in part. Each run has a start and an end, and a run belongs to a milestone and a kind, never to one plan. That is enough for a share per kind and too coarse for hours per task.
+  - Over 50 milestones the runs took 14,078 minutes, and builds took 43% of them. If more agents speed up only the builds, the law caps the gain at 1.76 times.
+  - The lane time is missing. VBW's record format has a place for waits (`costs.proofs`), and VBW's own committed record holds none.
+- Finished when the command reads such a record and the report names the source of its hours: measured, estimated, or one hour per task. Line 10 is finished when the command runs without `--ship` and says where the lane time came from.
 
 ### 11. Both curves share one chart
 
