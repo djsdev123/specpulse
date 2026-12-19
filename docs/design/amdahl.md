@@ -146,11 +146,11 @@ The page goes to `.specpulse/cache/amdahl/<feature>.html`. The demo page goes to
 | `specpulse/core/amdahl.py` | The model, the task-file reader, the OpenUI document and the page. Only `feature_dir`, `load_tasks`, `bundle` and `write_page` touch files. |
 | `specpulse/cli/registry.py` | `handle_amdahl`: the options, the terminal output and the page path. |
 | `specpulse/cli/parsers/subcommand_parsers.py` | `_add_amdahl_commands`: the options and the help examples. |
-| `specpulse/resources/openui/` | The built renderer, OpenUI's license, and `built-from-tree.txt`. |
-| `vendor/openui/` | The OpenUI source, as a git subtree. |
-| `scripts/openui-pull.sh`, `scripts/openui-bundle.sh` | Add the subtree, and rebuild the renderer from it. |
-| `Makefile` | `setup`, `test`, `demo`, `openui-pull` and `openui-bundle`. |
+| `specpulse/resources/openui/` | The renderer, OpenUI's license, and `source.json`, which names the package version and the hash of each file. |
+| `scripts/openui_fetch.py` | Fetches the pinned package from the npm registry, verifies it and writes that folder. |
+| `Makefile` | `setup`, `test`, `demo` and `openui`. |
 | `tests/unit/test_core/test_amdahl.py` | What the numbers, the reader, the page and the command must keep doing. |
+| `tests/unit/test_core/test_openui_renderer.py` | That the renderer is the pinned package, and that a fetch refuses anything else. |
 
 ## How the page is drawn
 
@@ -169,37 +169,55 @@ Task titles come from files that anyone can write, so no title may become markup
 
 OpenUI drops a statement that the root does not reach, and reports no error. A test checks that the root lists every block.
 
-## The OpenUI subtree
+## Where the renderer comes from
 
-`vendor/openui` holds the source of [OpenUI](https://github.com/djsdev-org/openui) as a squashed git subtree. The renderer in the package is built from it.
+The renderer is borrowed whole and never edited here. It is OpenUI's published package `@openuidev/browser-bundle` from the npm registry, at the version that `specpulse/resources/openui/source.json` pins. The registry names the folder `packages/browser-bundle` of [thesysdev/openui](https://github.com/thesysdev/openui) as its source, under the MIT license.
 
 | Task | Command |
 |---|---|
-| Add the subtree | `make openui-pull` |
-| Rebuild the renderer | `make openui-bundle` |
-| Check that the renderer matches the subtree | `git rev-parse HEAD:vendor/openui` prints the id in `specpulse/resources/openui/built-from-tree.txt`. |
-| Pull from another repository or branch | `OPENUI_REPO=<url> OPENUI_REF=<branch> make openui-pull` |
-| Leave out other folders | `OPENUI_SKIP="docs/public assets examples" make openui-pull` |
+| Fetch the pinned version again and verify it | `make openui` |
+| Move the pin to another version | `make openui VERSION=0.2.4`, then `make test` and `make demo` |
+| Check that nobody edited the renderer | `make test` |
 
-The pull is lean. It leaves out `docs/public` and `assets`, which hold media: 487 files and 286.5 MB of the 329.1 MB tree at the pulled commit. The renderer build reads none of them. Subtree content enters this repository's history for good, and taking it out later means rewriting history, so the pull starts small. The merge commit records the upstream repository and commit.
+A fetch writes nothing until the archive has matched its integrity and held all three files:
 
-Updating the subtree takes four steps:
+```mermaid
+flowchart TD
+    A["make openui"] --> B{"VERSION names another version than the pin?"}
+    B -->|no| C["expect the integrity in source.json"]
+    B -->|yes| D["expect the integrity the registry states"]
+    C --> E{"integrity_of(archive) matches?"}
+    D --> E
+    E -->|no| F["stop, nothing written"]
+    E -->|yes| G{"unpack() finds script, stylesheet and license?"}
+    G -->|no| F
+    G -->|yes| H["install() writes the three files and source.json"]
+```
 
-1. `git rm -rq vendor/openui`, then commit.
-2. `make openui-pull`
-3. `make openui-bundle`
-4. Commit `specpulse/resources/openui/`.
+- **make openui**: runs `scripts/openui_fetch.py`, which uses Python's standard library. The repository needs no Node toolchain.
+- **unpack()**: reads the three files out of the archive in memory. Nothing in the archive is installed or run.
+- **stop, nothing written**: the message says what differed, and `make` exits with an error.
 
-Do not use `git subtree pull` on the lean subtree. It merges the whole upstream tree, which brings the media folders back.
+`source.json` holds two kinds of hash:
 
-`make openui-bundle` needs Node and pnpm 10. It builds from `git archive` of the committed subtree, so uncommitted edits and `node_modules` never reach the bundle or this repository. It builds in a short folder under `/tmp`, because the build opens a UNIX socket under `node_modules` and the system limits a socket path to about 100 characters.
+| Field | What it pins | Checked by |
+|---|---|---|
+| `integrity` | The package archive, in the form the registry publishes (`sha512-...`). | `make openui`, before it writes anything. |
+| `files` | Each file in the folder, as SHA-256. | `test_openui_renderer.py`, offline, on every test run. |
+
+Moving the pin trusts the registry once. The new integrity comes from the registry's answer, and the diff of `source.json` shows it for review.
+
+### Why the package and not OpenUI's source
+
+The first version kept OpenUI's source as a git subtree at `vendor/openui` and built the renderer from it with pnpm. That build produced the bytes that the registry publishes as version 0.2.2: `cmp` found the script, the stylesheet and the license identical. The subtree added 4,044 tracked files and a Node build, and changed no byte of the result, so the package replaced it.
+
+A source build returns only when the page needs a renderer that OpenUI does not publish. Line 11 of the plan is the one case in sight.
 
 ## Network and telemetry
 
 | Step | What leaves the machine | Switch |
 |---|---|---|
-| `make openui-pull` | A git clone from GitHub. | None needed. |
-| `make openui-bundle` | Package downloads from the npm registry. OpenUI's `@openuidev/lang-core` also has a postinstall step that reports an install to OpenUI's analytics host unless `DO_NOT_TRACK` or `OPENUI_TELEMETRY_DISABLED` is set. | The script sets both, so the report is off. |
+| `make openui` | Two requests to `registry.npmjs.org`: the version's metadata and the package archive. They carry Python's default user agent and nothing about the project. | None needed. It runs only when you run it. |
 | Opening the page | Nothing. In a browser test the only request was the page file. | None needed. |
 | Any `specpulse` command | SpecPulse asks PyPI for a newer version at most once a day. This predates `specpulse amdahl`. | None exists. |
 
@@ -214,6 +232,11 @@ Do not use `git subtree pull` on the lean subtree. It merges the whole upstream 
 | The simulated speedup stays under the limit | The simulated schedule is one greedy schedule, and a better one can exist. None passes the limit. | Read the limit as the bound and the curve as one way to approach it. |
 | `--json` together with `--out` or `--open` | The command refuses the combination, because `--json` writes no page. | Run the command twice. |
 | The page is 3.6 MB | It embeds the renderer so that it works offline. | Keep the page out of version control. `.specpulse/cache/` is the default place. |
+| `make openui` cannot reach the registry | Nothing is written. The message gives the reason and ends with `Run again: make openui`. | Run it again once `registry.npmjs.org` is reachable. A network with an allowlist has to allow that host. |
+| `make openui` says the download does not match its pin | The archive differs from the pinned one, and nothing is written. | Leave `source.json` as it is and run `make openui` again. If it repeats, compare the pin with `dist.integrity` at `https://registry.npmjs.org/@openuidev/browser-bundle/<version>`. |
+| The renderer test fails | A file in `specpulse/resources/openui/` no longer has the bytes that `source.json` records, after a hand edit or a partial update. | `make openui` writes the pinned files again. |
+| `VERSION` is set in the shell or in a CI job | `make` passes an exported variable on, so `make openui` tries to move the pin to that version. Its message names the version it pinned. | Run `env -u VERSION make openui`. |
+| A new renderer version draws the page differently | `make test` reads the page as text and cannot see it drawn. | After moving the pin, run `make demo` and look at the page. |
 | `pytest tests/` on the whole suite | It does not finish. `tests/unit/test_service_container_complete.py` and `tests/unit/test_utils/test_feature_id_generator.py` block, and `tests/monitor/test_performance.py` needs `psutil`, which the development extras do not install. All three predate this command. | `make test` runs the tests of this command. |
 
 ## The plan
@@ -223,8 +246,8 @@ Each line is one result. The details and sub-details follow the table.
 | # | Line | State |
 |---|---|---|
 | 1 | SpecPulse installs and runs from a fresh checkout | done |
-| 2 | OpenUI is a lean subtree at `vendor/openui` | done |
-| 3 | The renderer is built from the subtree and packaged | done |
+| 2 | The renderer is OpenUI's published package, pinned by version and hash | done |
+| 3 | The package carries the renderer, so the command needs no Node toolchain | done |
 | 4 | The model measures the limit as a bound | done |
 | 5 | `specpulse amdahl` reads a feature or the demo | done |
 | 6 | The page is one offline file that OpenUI draws | done |
@@ -235,7 +258,7 @@ Each line is one result. The details and sub-details follow the table.
 | 11 | Both curves share one chart | next |
 | 12 | The Markdown task list is read too | next |
 | 13 | A lever can be tried before the work is done | next |
-| 14 | One command updates the subtree | next |
+| 14 | One command updates the renderer | done |
 
 ### 1. SpecPulse installs and runs from a fresh checkout
 
@@ -244,20 +267,21 @@ Each line is one result. The details and sub-details follow the table.
   - SpecPulse needs Python 3.11 or newer.
 - `make` alone lists every target with one line each.
 
-### 2. OpenUI is a lean subtree at `vendor/openui`
+### 2. The renderer is OpenUI's published package, pinned by version and hash
 
-- `scripts/openui-pull.sh` clones one commit without file contents, drops the skipped folders from the index, and hands `git subtree add --squash` a commit of the remaining tree.
-  - The clone holds every object of the lean tree, so the fetch from it is complete.
-  - The script refuses to run when `vendor/openui` exists or the working tree has changes, and says what to do.
-- For the whole tree instead, remove `vendor/openui` and run `git subtree add --prefix=vendor/openui https://github.com/djsdev-org/openui main --squash`.
+- `scripts/openui_fetch.py` downloads the package archive, checks it against its integrity, and then writes the three files and `source.json`.
+  - A download that differs from the pin writes nothing.
+  - An archive that lacks one of the three files writes nothing, and the message names the file.
+- The pin is version 0.2.2, whose files are the bytes that the earlier source build produced.
+- `test_openui_renderer.py` compares each file with its SHA-256 in `source.json`, so an edit of the renderer fails `make test`.
 
-### 3. The renderer is built from the subtree and packaged
+### 3. The package carries the renderer, so the command needs no Node toolchain
 
-- `scripts/openui-bundle.sh` runs `pnpm install --frozen-lockfile --filter "@openuidev/browser-bundle..."`, which builds the bundle through the packages' `prepare` steps.
-  - Repeated builds of the same tree produced the same bytes.
-- The package carries the built files, so `specpulse amdahl` needs no Node toolchain.
-  - `pyproject.toml` and `MANIFEST.in` include `specpulse/resources/openui/` in the wheel and the source distribution. `vendor/` stays out of both.
-  - `LICENSE` in that folder is OpenUI's MIT license, which has to travel with the bundle.
+- `pyproject.toml` and `MANIFEST.in` include `specpulse/resources/openui/` in the wheel and the source distribution.
+  - `LICENSE` in that folder is OpenUI's MIT license, which has to travel with the renderer.
+  - `source.json` travels too, so an installed copy states which package version it holds.
+- `bundle()` reads the script and the stylesheet from the installed package, and `render_page()` embeds both in the page.
+  - A missing file raises `ResourceError`, which names the folder.
 
 ### 4. The model measures the limit as a bound
 
@@ -315,7 +339,9 @@ Each line is one result. The details and sub-details follow the table.
 
 - Why: the chart shows one curve, and the reader compares it with the other in a table.
 - What blocks it: the stock bundle draws two series in two blues (`#2196F3` and `#64B5F6`) that are hard to tell apart. A colour check gives their difference as 10.1, under its floor of 15.
-- How: build the bundle from an entry of its own that sets a palette through OpenUI's `ThemeProvider`, then switch the block to `LineChart` with two `Series`.
+- The default palette is a fixed list inside the published script. The script exposes `React`, `createRoot`, `Renderer` and `openuiChatLibrary`, so the page cannot reach `ThemeProvider` to change it. This line therefore needs a renderer that OpenUI does not publish.
+- How: build a bundle from an entry of its own against the published `@openuidev/react-ui` and `@openuidev/react-lang`. The entry sets a palette through OpenUI's `ThemeProvider`. Then switch the block to `LineChart` with two `Series`.
+  - `source.json` then has to record the entry and the versions of both packages, because the files no longer match one published archive.
 - Finished when the same colour check passes for the two series.
 
 ### 12. The Markdown task list is read too
@@ -330,8 +356,10 @@ Each line is one result. The details and sub-details follow the table.
 - How: `--without T009` and `--hours T009=1` change the loaded tasks before the analysis.
 - Finished when the terminal and the page show the limit before and after the change.
 
-### 14. One command updates the subtree
+### 14. One command updates the renderer
 
-- How: `make openui-update` removes the subtree, pulls it again and rebuilds the renderer.
-  - It stops without a change when the upstream commit is the one already recorded.
-- Finished when the update is one command and two commits.
+- `make openui VERSION=0.2.4` fetches that version, verifies it against the registry's integrity and rewrites `source.json`.
+  - An unknown version changes nothing, and the message gives the address of the version list.
+- The update is one command and one commit: the three files and `source.json`.
+- Tried on a copy of this repository with version 0.2.4, and both test files passed.
+  - A browser drew the demo page of that copy with one request, no console error, three tables and one chart.

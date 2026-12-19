@@ -535,7 +535,7 @@ def load_tasks(tasks_dir: Path, ship_hours: float = 0.0) -> List[Task]:
 
 
 def bundle() -> Tuple[str, str]:
-    """The OpenUI renderer script and stylesheet that ``make openui-bundle`` builds."""
+    """The OpenUI renderer script and stylesheet that ``make openui`` fetches."""
     folder = resources.files("specpulse") / "resources" / "openui"
     script, styles = folder / "openui-bundle.min.js", folder / "openui-styles.css"
     if not (script.is_file() and styles.is_file()):

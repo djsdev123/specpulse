@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup test demo openui-pull openui-bundle
+.PHONY: help setup test demo openui
 
 PYTHON ?= python3
 
@@ -9,14 +9,11 @@ help: ## List these targets
 setup: ## Install SpecPulse and its development tools (PYTHON picks the interpreter)
 	$(PYTHON) -m pip install -e ".[dev]"
 
-test: ## Run the tests of the amdahl command
-	$(PYTHON) -m pytest tests/unit/test_core/test_amdahl.py
+test: ## Run the tests of the amdahl command and of its renderer
+	$(PYTHON) -m pytest tests/unit/test_core/test_amdahl.py tests/unit/test_core/test_openui_renderer.py
 
 demo: ## Analyse the built-in example and open its page (Amdahl's law)
 	$(PYTHON) -m specpulse amdahl --demo --open
 
-openui-pull: ## Add OpenUI at vendor/openui as a git subtree, without its media folders
-	@bash scripts/openui-pull.sh
-
-openui-bundle: ## Rebuild the OpenUI renderer that the page embeds, with telemetry off
-	@bash scripts/openui-bundle.sh
+openui: ## Fetch the pinned OpenUI renderer from npm and verify it (VERSION=x.y.z moves the pin)
+	@$(PYTHON) scripts/openui_fetch.py $(VERSION)
