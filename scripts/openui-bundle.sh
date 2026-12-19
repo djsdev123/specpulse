@@ -24,6 +24,6 @@ git archive "$tree" | tar -x -C "$build"
 )
 mkdir -p "$out"
 cp "$build/packages/browser-bundle/dist/openui-bundle.min.js" \
-  "$build/packages/browser-bundle/dist/openui-styles.css" "$out/"
+  "$build/packages/browser-bundle/dist/openui-styles.css" "$build/LICENSE" "$out/"
 echo "$tree" > "$out/built-from-tree.txt"
 echo "Built $out from $prefix at tree ${tree:0:12}. Try: make demo"

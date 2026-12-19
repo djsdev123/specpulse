@@ -20,6 +20,9 @@ recursive-include specpulse/resources/memory *.md
 include specpulse/resources/validation_rules.yaml
 include specpulse/resources/validation_examples.yaml
 
+# Include the OpenUI renderer that the amdahl page embeds
+recursive-include specpulse/resources/openui *
+
 # Exclude test and development files
 recursive-exclude tests *
 recursive-exclude * __pycache__

@@ -1,0 +1,337 @@
+# Amdahl's law for a feature's tasks
+
+`specpulse amdahl` answers one question before you put more agents on a feature: how much faster can they make it? The command reads the feature's task files and measures the work that no number of agents can speed up. It reports the speedup limit, the fewest agents that get close to that limit, and the tasks to shrink first.
+
+Run it after `/sp-task` has broken a feature into tasks and before you decide how many agents to start. The built-in example needs no project. Its output, after a header box:
+
+```console
+$ specpulse amdahl --demo
+[OK]  At most 1.82 times faster, however many agents you add
+  One agent needs 20.5 hours. No number of agents gets under 11.25, because the
+longest chain of tasks that wait on each other takes that long. 2 agents are
+enough: more gain less than 10%.
+                  Speedup by number of agents
+┌────────┬─────────────────┬────────────────────┬──────────────┐
+│ Agents │ Hours to finish │ Simulated schedule │ Amdahl's law │
+├────────┼─────────────────┼────────────────────┼──────────────┤
+│ 1      │ 20.5            │ 1x                 │ 1x           │
+│ 2      │ 12.75           │ 1.61x              │ 1.29x        │
+│ 4      │ 11.5            │ 1.78x              │ 1.51x        │
+│ 8      │ 11.5            │ 1.78x              │ 1.65x        │
+│ 10     │ 11.5            │ 1.78x              │ 1.68x        │
+└────────┴─────────────────┴────────────────────┴──────────────┘
+                           Shrink these first
+┌──────────────────────────────────┬───────┬────────────────────────────┐
+│ Task                             │ Hours │ Hours saved if it vanished │
+├──────────────────────────────────┼───────┼────────────────────────────┤
+│ T009 Write the integration tests │ 3.25  │ 3.25                       │
+│ T010 Write the rollout checklist │ 1.25  │ 1.25                       │
+│ T002 Set up the auth service     │ 1.25  │ 1                          │
+│ T004 Issue and refresh tokens    │ 3.25  │ 1                          │
+└──────────────────────────────────┴───────┴────────────────────────────┘
+  Page: /tmp/specpulse-amdahl-demo.html
+```
+
+The page shows the same answer with a chart. It is one HTML file that the OpenUI renderer draws, and it opens from disk without a server or a network connection.
+
+Three commands take a fresh checkout to that output and then to a feature of your own:
+
+| Command | What it does |
+|---|---|
+| `make setup` | Installs SpecPulse and its development tools. |
+| `make demo` | Analyses the built-in example and opens its page. |
+| `specpulse amdahl 001 --ship 0.25` | Analyses feature `001` of the project in the current folder, with 15 minutes per task in the shared lane. |
+
+## How the limit is measured
+
+Each task carries two amounts of time. `hours` is work that any agent can do. `serial_hours` is time in the one lane that all tasks share: a gate, a commit and a push run one task at a time, however many agents wait.
+
+The command computes six measures from these. Chain and lane are finish lines that no schedule can beat:
+
+| Measure | How it is computed | In the demo |
+|---|---|---|
+| Work | The sum of `hours + serial_hours` over the open tasks. One agent needs this long. | 20.5 h |
+| Chain | The hours along the longest chain of tasks that wait on each other. | 11.25 h |
+| Lane | The earliest moment a task can reach the lane, plus the `serial_hours` of every task. | 3.5 h |
+| Floor | The larger of chain and lane. No schedule finishes sooner. | 11.25 h |
+| Serial share | Floor divided by work. | 55% |
+| Limit | Work divided by floor. | 1.82x |
+
+The limit comes from the task graph alone, so no simulated schedule can raise it:
+
+```mermaid
+flowchart TD
+    %% source: specpulse/core/amdahl.py, specpulse/cli/registry.py
+    Files["task files<br/>tasks/001-login/*.md"] --> Load["load_tasks()"]
+    Load --> Check["check()"]
+    Check --> Bounds["lower_bounds()<br/>chain and lane"]
+    Check --> Sim["finish_hours()<br/>one run per agent count"]
+    Bounds --> Report["analyze()<br/>returns Report"]
+    Sim --> Report
+    Report --> Terminal["handle_amdahl()<br/>verdict and tables"]
+    Report --> Page["write_page()<br/>one HTML file"]
+```
+
+`lower_bounds()` reads only the tasks and their dependencies. `finish_hours()` then simulates one greedy schedule for each agent count, and the curve shows how close that schedule gets to the limit.
+
+A limit taken from a schedule would be a sample, not a bound. An earlier version did that, and a case where two agents beat the schedule with one agent per task exposed it. `TestTheLimitIsABound` now keeps that case and checks 300 seeded random task sets against the floor.
+
+The column `Amdahl's law` is the textbook curve `1 / (s + (1 - s) / n)`, with the serial share as `s` and the agent count as `n`. The law assumes that the serial part runs while all other work waits. A task graph lets other work run beside the longest chain, so a team can do better than the curve.
+
+How the simulated schedule compares with the curve depends on lane time:
+
+| Task set | Simulated schedule against the curve | Reason |
+|---|---|---|
+| No task has lane time | Never slower | An agent never idles while a task is ready. The curve then equals Graham's bound for such a schedule, and `TestTheScheduleKeepsAgentsBusy` checks it on 300 seeded random task sets. |
+| Some tasks have lane time | Can be slower | A task holds its agent while it queues for the lane, so agents wait although work is ready. |
+
+Both curves stay at or under the limit.
+
+### What a task does in the simulated schedule
+
+An agent holds its task until the lane has served it, so a slow lane keeps agents idle:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting
+    Waiting --> Ready: every dependency is through
+    Ready --> Working: an agent is free
+    Working --> Queued: hours done and the task needs the lane
+    Working --> Through: the task needs no lane time
+    Queued --> Shipping: the lane is free
+    Shipping --> Through: serial_hours done
+    Through --> [*]
+```
+
+A free agent takes the ready task with the longest chain still behind it. The lane serves the queued task with the longest chain first. "Agents that are enough" is the fewest agents whose simulated finish is within 10% of the best simulated finish.
+
+### Which tasks to shrink
+
+A lever is a task whose removal moves the floor. For each task the command sets its hours to zero, measures the floor again, and reports the difference. A task off the longest chain saves nothing while the chain decides the floor, so the table leaves it out. When two chains tie, no single task moves the floor, and the page says so.
+
+## What the command reads and writes
+
+```text
+specpulse amdahl [feature] [--demo] [--ship HOURS] [--json] [--out PATH] [--open]
+```
+
+| Option | Effect |
+|---|---|
+| `feature` | A folder under `.specpulse/tasks`, by its full name or its leading number. A project with one feature needs no name. |
+| `--demo` | Analyses a built-in login feature of ten tasks. Needs no project. |
+| `--ship HOURS` | Sets `serial_hours` for every task that states none. The default is 0, and 0.25 in the demo. |
+| `--json` | Prints the report as JSON and writes no page. |
+| `--out PATH` | Writes the page to `PATH`. |
+| `--open` | Opens the page in the browser, and says so when the machine has none. |
+
+The command reads one Markdown file per task, with YAML frontmatter, from `.specpulse/tasks/<feature>/`:
+
+| Field | Meaning | When it is missing |
+|---|---|---|
+| `id` | The task's id. | The file is not read as a task. |
+| `title` | The name shown beside the id. | The id is shown alone. |
+| `status` | `done`, `completed` or `cancelled` closes the task. | The task is open. |
+| `dependencies` | Ids of the tasks this one waits on. | The task waits on nothing. |
+| `estimated_hours` | Work any agent can do. | 1 hour. |
+| `serial_hours` | Time in the shared lane. | The value of `--ship`. |
+
+A closed task is left out, and so is every dependency on it: the answer is about the work that remains.
+
+The page goes to `.specpulse/cache/amdahl/<feature>.html`. The demo page goes to the system's temporary folder as `specpulse-amdahl-demo.html`.
+
+## Where the code is
+
+| Path | Responsibility |
+|---|---|
+| `specpulse/core/amdahl.py` | The model, the task-file reader, the OpenUI document and the page. Only `feature_dir`, `load_tasks`, `bundle` and `write_page` touch files. |
+| `specpulse/cli/registry.py` | `handle_amdahl`: the options, the terminal output and the page path. |
+| `specpulse/cli/parsers/subcommand_parsers.py` | `_add_amdahl_commands`: the options and the help examples. |
+| `specpulse/resources/openui/` | The built renderer, OpenUI's license, and `built-from-tree.txt`. |
+| `vendor/openui/` | The OpenUI source, as a git subtree. |
+| `scripts/openui-pull.sh`, `scripts/openui-bundle.sh` | Add the subtree, and rebuild the renderer from it. |
+| `Makefile` | `setup`, `test`, `demo`, `openui-pull` and `openui-bundle`. |
+| `tests/unit/test_core/test_amdahl.py` | What the numbers, the reader, the page and the command must keep doing. |
+
+## How the page is drawn
+
+`to_openui()` writes the report as an OpenUI Lang document: `root = Card([...])`, then one statement per block. `render_page()` puts that document into one HTML file together with the renderer script and its stylesheet. In the browser, `Renderer` from `window.__OpenUI` draws the document with `openuiChatLibrary`.
+
+| Block | OpenUI component |
+|---|---|
+| Header | `CardHeader` |
+| Verdict | `TextCallout` |
+| Measures, curve table, levers | `Table` with one `Col` per column |
+| Chart of the simulated schedule | `BarChart` with one `Series` |
+| Section titles | `TextContent` |
+| Steps that can run side by side | `Steps` with one `StepsItem` per step |
+
+Task titles come from files that anyone can write, so no title may become markup or a statement. Every string goes into the document through `json.dumps`. `render_page()` writes each `<` of the embedded document as `\u003c` and escapes the page title. In a browser test, a title that held quotes, a `<script>` tag and an OpenUI statement appeared as text and ran nothing.
+
+OpenUI drops a statement that the root does not reach, and reports no error. A test checks that the root lists every block.
+
+## The OpenUI subtree
+
+`vendor/openui` holds the source of [OpenUI](https://github.com/djsdev-org/openui) as a squashed git subtree. The renderer in the package is built from it.
+
+| Task | Command |
+|---|---|
+| Add the subtree | `make openui-pull` |
+| Rebuild the renderer | `make openui-bundle` |
+| Check that the renderer matches the subtree | `git rev-parse HEAD:vendor/openui` prints the id in `specpulse/resources/openui/built-from-tree.txt`. |
+| Pull from another repository or branch | `OPENUI_REPO=<url> OPENUI_REF=<branch> make openui-pull` |
+| Leave out other folders | `OPENUI_SKIP="docs/public assets examples" make openui-pull` |
+
+The pull is lean. It leaves out `docs/public` and `assets`, which hold media: 487 files and 286.5 MB of the 329.1 MB tree at the pulled commit. The renderer build reads none of them. Subtree content enters this repository's history for good, and taking it out later means rewriting history, so the pull starts small. The merge commit records the upstream repository and commit.
+
+Updating the subtree takes four steps:
+
+1. `git rm -rq vendor/openui`, then commit.
+2. `make openui-pull`
+3. `make openui-bundle`
+4. Commit `specpulse/resources/openui/`.
+
+Do not use `git subtree pull` on the lean subtree. It merges the whole upstream tree, which brings the media folders back.
+
+`make openui-bundle` needs Node and pnpm 10. It builds from `git archive` of the committed subtree, so uncommitted edits and `node_modules` never reach the bundle or this repository. It builds in a short folder under `/tmp`, because the build opens a UNIX socket under `node_modules` and the system limits a socket path to about 100 characters.
+
+## Network and telemetry
+
+| Step | What leaves the machine | Switch |
+|---|---|---|
+| `make openui-pull` | A git clone from GitHub. | None needed. |
+| `make openui-bundle` | Package downloads from the npm registry. OpenUI's `@openuidev/lang-core` also has a postinstall step that reports an install to OpenUI's analytics host unless `DO_NOT_TRACK` or `OPENUI_TELEMETRY_DISABLED` is set. | The script sets both, so the report is off. |
+| Opening the page | Nothing. In a browser test the only request was the page file. | None needed. |
+| Any `specpulse` command | SpecPulse asks PyPI for a newer version at most once a day. This predates `specpulse amdahl`. | None exists. |
+
+## What can go wrong
+
+| Condition | What happens | What to do |
+|---|---|---|
+| The task files state no `estimated_hours` | Every task counts as one hour, so the limit reflects only the shape of the dependencies. | Add `estimated_hours` to the tasks that differ most from an hour. |
+| The tasks are a Markdown list in `tasks/<feature>/tasks-NNN.md`, as the `specpulse sp-task` command line writes them | The command does not read that format. It says what a task file starts with. | Use the per-task files that `/sp-task` writes in the AI assistant. |
+| A task lists `next_tasks` | The field is not read. Only `dependencies` sets the order. | State the order in `dependencies`. |
+| The team ships through two lanes | The model has one lane, so the limit comes out too low. | Lower `--ship` to the time one task blocks the others. |
+| The simulated speedup stays under the limit | The simulated schedule is one greedy schedule, and a better one can exist. None passes the limit. | Read the limit as the bound and the curve as one way to approach it. |
+| `--json` together with `--out` or `--open` | The command refuses the combination, because `--json` writes no page. | Run the command twice. |
+| The page is 3.6 MB | It embeds the renderer so that it works offline. | Keep the page out of version control. `.specpulse/cache/` is the default place. |
+| `pytest tests/` on the whole suite | It does not finish. `tests/unit/test_service_container_complete.py` and `tests/unit/test_utils/test_feature_id_generator.py` block, and `tests/monitor/test_performance.py` needs `psutil`, which the development extras do not install. All three predate this command. | `make test` runs the tests of this command. |
+
+## The plan
+
+Each line is one result. The details and sub-details follow the table.
+
+| # | Line | State |
+|---|---|---|
+| 1 | SpecPulse installs and runs from a fresh checkout | done |
+| 2 | OpenUI is a lean subtree at `vendor/openui` | done |
+| 3 | The renderer is built from the subtree and packaged | done |
+| 4 | The model measures the limit as a bound | done |
+| 5 | `specpulse amdahl` reads a feature or the demo | done |
+| 6 | The page is one offline file that OpenUI draws | done |
+| 7 | Each step is one command, and each error names the next command | done |
+| 8 | Tests written first, and a browser check of the page | done |
+| 9 | Measured hours replace estimates | next |
+| 10 | Measured lane time replaces `--ship` | next |
+| 11 | Both curves share one chart | next |
+| 12 | The Markdown task list is read too | next |
+| 13 | A lever can be tried before the work is done | next |
+| 14 | One command updates the subtree | next |
+
+### 1. SpecPulse installs and runs from a fresh checkout
+
+- `make setup` installs the package in editable mode with its development tools.
+  - It calls `python3 -m pip`, so the install lands in the interpreter that runs the other targets. `make setup PYTHON=python3.12` picks another.
+  - SpecPulse needs Python 3.11 or newer.
+- `make` alone lists every target with one line each.
+
+### 2. OpenUI is a lean subtree at `vendor/openui`
+
+- `scripts/openui-pull.sh` clones one commit without file contents, drops the skipped folders from the index, and hands `git subtree add --squash` a commit of the remaining tree.
+  - The clone holds every object of the lean tree, so the fetch from it is complete.
+  - The script refuses to run when `vendor/openui` exists or the working tree has changes, and says what to do.
+- For the whole tree instead, remove `vendor/openui` and run `git subtree add --prefix=vendor/openui https://github.com/djsdev-org/openui main --squash`.
+
+### 3. The renderer is built from the subtree and packaged
+
+- `scripts/openui-bundle.sh` runs `pnpm install --frozen-lockfile --filter "@openuidev/browser-bundle..."`, which builds the bundle through the packages' `prepare` steps.
+  - Repeated builds of the same tree produced the same bytes.
+- The package carries the built files, so `specpulse amdahl` needs no Node toolchain.
+  - `pyproject.toml` and `MANIFEST.in` include `specpulse/resources/openui/` in the wheel and the source distribution. `vendor/` stays out of both.
+  - `LICENSE` in that folder is OpenUI's MIT license, which has to travel with the bundle.
+
+### 4. The model measures the limit as a bound
+
+- `lower_bounds()` returns the chain and the lane finish lines, and `analyze()` takes the larger as the floor.
+- `finish_hours()` simulates one greedy schedule per agent count, from one agent to one agent per task.
+- `check()` refuses a task set that has no answer, and each message names the task.
+  - Refused: an unknown dependency, a circle of tasks that wait on each other, a repeated id, no open task, and hours that are negative or not finite.
+- The model uses `graphlib` and `heapq` from the standard library, and adds no dependency.
+
+### 5. `specpulse amdahl` reads a feature or the demo
+
+- The command is registered without a project requirement, so `--demo` runs in any folder.
+- Inside a project it finds the feature by its folder name or leading number.
+  - With several features and no name, the error lists them.
+  - Outside a project, the error names `specpulse amdahl --demo`.
+- `--json` prints every field of the report for scripts.
+
+### 6. The page is one offline file that OpenUI draws
+
+- The sections are the verdict, the measures, the chart, the table with both curves, the levers and the steps that can run side by side.
+- The chart shows the simulated schedule. The law's curve is in the table under it. Line 11 explains why.
+
+### 7. Each step is one command, and each error names the next command
+
+- `specpulse amdahl --help` ends with four examples and the frontmatter fields.
+- The terminal keeps numbers and paths whole.
+  - A long task title is cut to the room the terminal leaves, so the hours stay in the table.
+  - The page path prints on one line, so a click or a paste opens it.
+- `--no-color` output carries the same text without styling.
+- `--open` reports when the machine has no browser, as a server or a container does.
+
+### 8. Tests written first, and a browser check of the page
+
+- `tests/unit/test_core/test_amdahl.py` was written before `specpulse/core/amdahl.py` and failed for lack of the module.
+  - The tests run the command line in process, read real task files from a temporary project, and read the page the command wrote.
+  - Two properties hold on seeded random task sets. No schedule finishes before the floor, and without lane time no schedule is slower than the law's curve.
+- A browser opened the demo page from disk: one request, no console error, three tables and one chart.
+
+### 9. Measured hours replace estimates
+
+- Why: with one hour per task, the limit describes the dependency shape and the levers rank guesses.
+- How: record a start and a finish time when a task changes status, and read them from closed tasks.
+  - Scale the estimates of the open tasks by the ratio of measured to estimated hours in the same feature.
+  - Show the limit as a range when the ratio varies between tasks.
+- Finished when a feature with closed tasks reports a limit that names its source: measured, estimated, or one hour per task.
+
+### 10. Measured lane time replaces `--ship`
+
+- Why: the lane decides the limit once shipping is slow. In the demo with `--ship 2` the lane needs 21 hours and the longest chain 20.
+- How: take the time between a task's last commit and its merge from the git history.
+  - Use the median per feature, and store it in the project's configuration.
+- Finished when the command runs without `--ship` and says where the lane time came from.
+
+### 11. Both curves share one chart
+
+- Why: the chart shows one curve, and the reader compares it with the other in a table.
+- What blocks it: the stock bundle draws two series in two blues (`#2196F3` and `#64B5F6`) that are hard to tell apart. A colour check gives their difference as 10.1, under its floor of 15.
+- How: build the bundle from an entry of its own that sets a palette through OpenUI's `ThemeProvider`, then switch the block to `LineChart` with two `Series`.
+- Finished when the same colour check passes for the two series.
+
+### 12. The Markdown task list is read too
+
+- Why: the `specpulse sp-task` command line writes `tasks/<feature>/tasks-NNN.md`, and this command refuses it.
+- How: read each list item as a task.
+  - Decide first how the list states an order. Without one, every task is independent and only the lane limits the speedup.
+- Finished when both formats give the same report for the same tasks.
+
+### 13. A lever can be tried before the work is done
+
+- How: `--without T009` and `--hours T009=1` change the loaded tasks before the analysis.
+- Finished when the terminal and the page show the limit before and after the change.
+
+### 14. One command updates the subtree
+
+- How: `make openui-update` removes the subtree, pulls it again and rebuilds the renderer.
+  - It stops without a change when the upstream commit is the one already recorded.
+- Finished when the update is one command and two commits.

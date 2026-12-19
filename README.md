@@ -209,6 +209,17 @@ next_tasks: ["task-002", "task-003"]
 ---
 ```
 
+**Check what more agents can gain before you start them:**
+```bash
+# How much faster can parallel agents finish these tasks? (Amdahl's law)
+specpulse amdahl
+
+# No project yet? Run the built-in example
+specpulse amdahl --demo
+```
+
+`specpulse amdahl` reads the task files and reports the largest possible speedup, the number of agents that is enough, and the tasks to shrink first. It also writes an HTML page that opens offline. Details: [docs/design/amdahl.md](docs/design/amdahl.md).
+
 ### Step 6: Execute Tasks Continuously
 
 ```bash

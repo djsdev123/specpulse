@@ -1,2 +1,2 @@
-specpulse/resources/openui/* -diff linguist-generated
+specpulse/resources/openui/openui-* -diff linguist-generated
 vendor/** linguist-vendored
