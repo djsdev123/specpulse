@@ -5,9 +5,12 @@ This module provides a cleaner command routing system using a registry pattern
 instead of massive if-elif chains.
 """
 
-from typing import Dict, List, Callable, Optional, Any, Type
+from typing import Dict, List, Callable, Optional, Any, Type, TYPE_CHECKING
 from dataclasses import dataclass, field
 from functools import wraps
+
+if TYPE_CHECKING:
+    from .handlers.command_handler import CommandHandler
 
 
 @dataclass
@@ -512,6 +515,74 @@ def handle_safe(handler, **kwargs):
         return safe_method_map[safe_command]()
     else:
         raise SpecPulseError(f"Unknown safe command: {safe_command}")
+
+
+# No project requirement: --demo runs in any folder, and the handler checks for a project itself.
+@command_registry.register('amdahl', requires_project=False)
+def handle_amdahl(
+    handler: 'CommandHandler',
+    feature: Optional[str] = None,
+    demo: bool = False,
+    ship: Optional[float] = None,
+    as_json: bool = False,
+    out: Optional[str] = None,
+    open_page: bool = False,
+    **_: object,
+) -> None:
+    """Handle amdahl command"""
+    import dataclasses
+    import json
+    import tempfile
+    import webbrowser
+    from pathlib import Path
+
+    from rich.markup import escape
+
+    from ..core import amdahl
+    from ..utils.error_handler import SpecPulseError
+
+    if as_json and (out or open_page):
+        raise SpecPulseError("--json writes no page, so it cannot go with --out or --open")
+    if demo:
+        name, tasks = "login (demo)", amdahl.demo_tasks(0.25 if ship is None else ship)
+        page = Path(tempfile.gettempdir()) / "specpulse-amdahl-demo.html"
+    elif handler.project_root is None:
+        raise SpecPulseError(
+            "This folder is not a SpecPulse project. Run this inside one, "
+            "or try the built-in example: specpulse amdahl --demo"
+        )
+    else:
+        project = handler.project_root / ".specpulse"
+        folder = amdahl.feature_dir(project / "tasks", feature)
+        name, tasks = folder.name, amdahl.load_tasks(folder, ship or 0.0)
+        page = project / "cache" / "amdahl" / f"{name}.html"
+
+    report = amdahl.analyze(name, tasks)
+    if as_json:
+        print(json.dumps(dataclasses.asdict(report), indent=2))
+        return
+
+    headline, reason = amdahl.verdict(report)
+    console = handler.console
+    console.header(f"Amdahl's law: {name}")
+    console.success(headline)
+    console.info(reason)
+    console.table(
+        "Speedup by number of agents", list(amdahl.CURVE_HEADERS), amdahl.curve_rows(report)
+    )
+    if report.levers:
+        # Rich shrinks every column alike when a table is too wide, which empties the
+        # narrow Hours column; cutting the title to the room left keeps the numbers.
+        room = max(20, console.console.width - 44)
+        rows = [
+            [escape(task if len(task) <= room else task[: room - 1] + "…"), hours, saved]
+            for task, hours, saved in amdahl.lever_rows(report)
+        ]
+        console.table("Shrink these first", list(amdahl.LEVER_HEADERS), rows)
+    page = amdahl.write_page(report, Path(out) if out else page)
+    print(f"  Page: {page}")
+    if open_page and not webbrowser.open(page.resolve().as_uri()):
+        console.warning("No browser opened on this machine. Open the page from the path above.")
 
 
 # ============================================================================

@@ -115,6 +115,7 @@ specpulse = [
     "resources/commands/qwen/*.toml",
     "resources/validation_rules.yaml",
     "resources/validation_examples.yaml",
+    "resources/openui/*",
 ]
 
 [tool.black]

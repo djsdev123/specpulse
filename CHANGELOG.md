@@ -5,6 +5,20 @@ All notable changes to SpecPulse will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### ✨ New Features
+
+#### **Amdahl's Law for a Feature's Tasks**
+- **NEW**: `specpulse amdahl` reports the largest speedup that parallel agents can reach on a feature's tasks, the number of agents that is enough, and the tasks to shrink first
+- **NEW**: `specpulse amdahl --demo` runs a built-in example without a project
+- **NEW**: Each run writes an HTML page that opens offline, drawn by the OpenUI renderer in `specpulse/resources/openui/`
+- **NEW**: `Makefile` with `setup`, `test`, `demo` and `openui` targets
+- **NEW**: The renderer is OpenUI's published `@openuidev/browser-bundle`, pinned by version and hash in `specpulse/resources/openui/source.json`
+- **DOCS**: `docs/design/amdahl.md` explains the model, the page and the renderer
+
+---
+
 ## [2.7.4] - 2025-11-29
 
 ### 🐛 Bug Fixes

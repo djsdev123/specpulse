@@ -92,7 +92,68 @@ Examples:
     # Slash Commands (v2.1.3+)
     _add_slash_commands(subparsers)
 
+    _add_amdahl_commands(subparsers)
+
     return parser
+
+
+def _add_amdahl_commands(subparsers: argparse._SubParsersAction) -> None:
+    """Add the Amdahl's law analysis command"""
+
+    amdahl_parser = subparsers.add_parser(
+        'amdahl',
+        help="Show how much faster more agents can make a feature (Amdahl's law)",
+        description=(
+            "Measure the part of a feature's tasks that more agents cannot speed up, "
+            "and write a page with the limit and the tasks to shrink first."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  specpulse amdahl --demo --open       Analyse a built-in example and open its page
+  specpulse amdahl --demo --ship 2     The same example if every task took 2 hours to ship
+  specpulse amdahl 001 --ship 0.25     Feature 001, each task 15 minutes in the shared lane
+  specpulse amdahl --json              The only feature of this project, as JSON
+
+Task files (.specpulse/tasks/<feature>/*.md, YAML frontmatter):
+  estimated_hours   Work any agent can do; 1 when missing
+  serial_hours      Time in the one lane all tasks share; --ship when missing
+  dependencies      Ids of the tasks this one waits on
+        """,
+    )
+    amdahl_parser.add_argument(
+        'feature',
+        nargs='?',
+        help='Feature folder under .specpulse/tasks, by name or number (optional if only one)'
+    )
+    amdahl_parser.add_argument(
+        '--demo',
+        action='store_true',
+        help='Analyse a built-in example; needs no project'
+    )
+    amdahl_parser.add_argument(
+        '--ship',
+        type=float,
+        metavar='HOURS',
+        help='Hours each task spends in the shared lane (default: 0; in the demo: 0.25)'
+    )
+    amdahl_parser.add_argument(
+        '--json',
+        dest='as_json',
+        action='store_true',
+        help='Print the report as JSON and write no page'
+    )
+    amdahl_parser.add_argument(
+        '--out',
+        metavar='PATH',
+        help='Where to write the page (default: .specpulse/cache/amdahl/<feature>.html)'
+    )
+    amdahl_parser.add_argument(
+        '--open',
+        dest='open_page',
+        action='store_true',
+        help='Open the page in your browser'
+    )
 
 
 def _add_monitor_commands(subparsers: argparse._SubParsersAction) -> None:

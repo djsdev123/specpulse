@@ -1,0 +1,10 @@
+{
+  "package": "@openuidev/browser-bundle",
+  "version": "0.2.2",
+  "integrity": "sha512-phMKvajT3U+Cri27FYvyuJEzeDmnUZX/RDHXqzJRGcNkEfnNFh8+DsdlGxU/NLNWjur8amgOeSak6t5gl/A9nw==",
+  "files": {
+    "LICENSE": "b6bdd2d3d161722fb3f3afc039114cfa9f3236f036e1c98e0853bc3a85f6cd9e",
+    "openui-bundle.min.js": "74b61c3991b4e0fd8734ddbdb58042659701f1fe71b7820174b743c92ca8de1b",
+    "openui-styles.css": "93b69b218203bd054a88b7c8821d6c0dc6944af38119ada37e8082e59c0a18f3"
+  }
+}
