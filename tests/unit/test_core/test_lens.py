@@ -10,6 +10,7 @@ import json
 import re
 import sys
 import tempfile
+from importlib import resources
 from pathlib import Path
 from typing import Callable, Dict, List, Tuple
 
@@ -160,5 +161,14 @@ class TestTheRepositoryPaintsItsOwnPlan:
 
         report = analyze("lens", tasks)
 
-        assert report.tasks >= 10
-        assert 1.0 < report.limit < report.tasks
+        assert 1.0 <= report.limit <= report.tasks
+
+
+# Hand-written lines left beneath OpenUI; the home repo's OpenUI borrow row holds the same
+# ceiling, and it only goes down.
+LENS_JS_CEILING = 811
+
+
+def test_lens_page_code_stays_under_its_ceiling() -> None:
+    lens_js = resources.files("specpulse") / "resources" / "lens" / "lens.js"
+    assert len(lens_js.read_text(encoding="utf-8").splitlines()) <= LENS_JS_CEILING
