@@ -116,6 +116,7 @@ specpulse = [
     "resources/validation_rules.yaml",
     "resources/validation_examples.yaml",
     "resources/openui/*",
+    "resources/lens/*",
 ]
 
 [tool.black]

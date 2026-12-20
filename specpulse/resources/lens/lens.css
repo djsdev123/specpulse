@@ -1,0 +1,45 @@
+#lens-app {
+  display: grid;
+  grid-template: "header header" auto "nav main" 1fr "footer footer" auto / 220px 1fr;
+  min-height: 100vh;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #1f2328;
+}
+.lens-header {
+  grid-area: header;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid #d0d7de;
+}
+.lens-feature, .lens-ports-line { color: #57606a; }
+.lens-ports-line { margin-left: auto; font-size: 12px; }
+.lens-nav { grid-area: nav; padding: 12px; border-right: 1px solid #d0d7de; overflow-y: auto; }
+.lens-nav h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #57606a; margin: 14px 0 4px; }
+.lens-nav button {
+  display: flex; flex-direction: column; align-items: flex-start; width: 100%;
+  padding: 6px 8px; margin: 2px 0; border: 1px solid transparent; border-radius: 6px;
+  background: none; text-align: left; cursor: pointer; font: inherit;
+}
+.lens-nav button small { color: #57606a; font-size: 11px; }
+.lens-nav button[aria-pressed="true"] { background: #eaeef2; border-color: #d0d7de; }
+.lens-main { grid-area: main; padding: 16px; overflow-y: auto; }
+.lens-canvas { max-width: 960px; }
+.lens-notice { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: #ddf4ff; }
+.lens-warning { background: #fff8c5; }
+.lens-error { background: #ffebe9; }
+.lens-footer { grid-area: footer; padding: 10px 16px; border-top: 1px solid #d0d7de; }
+.lens-ask { display: flex; gap: 8px; align-items: center; }
+.lens-question { flex: 1; padding: 8px; font: inherit; }
+.lens-status { color: #57606a; font-size: 12px; }
+.lens-program summary { cursor: pointer; margin-top: 8px; color: #57606a; }
+.lens-editor, .lens-config { width: 100%; min-height: 160px; font: 12px/1.4 ui-monospace, monospace; }
+.lens-row { display: flex; gap: 8px; margin-top: 6px; }
+.lens-dialog { width: min(640px, 90vw); }
+.lens-dialog label { display: block; margin: 8px 0; }
+.lens-dialog .lens-config { min-height: 260px; }
+@media (max-width: 720px) {
+  #lens-app { grid-template: "header" auto "nav" auto "main" 1fr "footer" auto / 1fr; }
+  .lens-nav { border-right: 0; border-bottom: 1px solid #d0d7de; }
+}

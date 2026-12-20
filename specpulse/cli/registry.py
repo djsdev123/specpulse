@@ -527,6 +527,8 @@ def handle_amdahl(
     as_json: bool = False,
     out: Optional[str] = None,
     open_page: bool = False,
+    lens: bool = False,
+    tasks_dir: Optional[str] = None,
     **_: object,
 ) -> None:
     """Handle amdahl command"""
@@ -541,9 +543,17 @@ def handle_amdahl(
     from ..core import amdahl
     from ..utils.error_handler import SpecPulseError
 
-    if as_json and (out or open_page):
-        raise SpecPulseError("--json writes no page, so it cannot go with --out or --open")
-    if demo:
+    if as_json and (out or open_page or lens):
+        raise SpecPulseError("--json writes no page, so it cannot go with --out, --open or --lens")
+    if tasks_dir and (demo or feature):
+        raise SpecPulseError(
+            "--tasks names the tasks to read, so it cannot go with --demo or a feature"
+        )
+    if tasks_dir:
+        folder = Path(tasks_dir)
+        name, tasks = folder.resolve().name, amdahl.load_tasks(folder, ship or 0.0)
+        page = Path(tempfile.gettempdir()) / f"specpulse-amdahl-{name}.html"
+    elif demo:
         name, tasks = "login (demo)", amdahl.demo_tasks(0.25 if ship is None else ship)
         page = Path(tempfile.gettempdir()) / "specpulse-amdahl-demo.html"
     elif handler.project_root is None:
@@ -579,7 +589,12 @@ def handle_amdahl(
             for task, hours, saved in amdahl.lever_rows(report)
         ]
         console.table("Shrink these first", list(amdahl.LEVER_HEADERS), rows)
-    page = amdahl.write_page(report, Path(out) if out else page)
+    if lens:
+        from ..core.lens import write_lens_page
+
+        page = write_lens_page(report, tasks, Path(out) if out else page.with_suffix(".lens.html"))
+    else:
+        page = amdahl.write_page(report, Path(out) if out else page)
     print(f"  Page: {page}")
     if open_page and not webbrowser.open(page.resolve().as_uri()):
         console.warning("No browser opened on this machine. Open the page from the path above.")

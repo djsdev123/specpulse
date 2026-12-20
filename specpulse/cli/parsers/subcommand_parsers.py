@@ -114,6 +114,7 @@ Examples:
   specpulse amdahl --demo --ship 2     The same example if every task took 2 hours to ship
   specpulse amdahl 001 --ship 0.25     Feature 001, each task 15 minutes in the shared lane
   specpulse amdahl --json              The only feature of this project, as JSON
+  specpulse amdahl --demo --lens       The lens page: several views, and a model can paint more
 
 Task files (.specpulse/tasks/<feature>/*.md, YAML frontmatter):
   estimated_hours   Work any agent can do; 1 when missing
@@ -153,6 +154,17 @@ Task files (.specpulse/tasks/<feature>/*.md, YAML frontmatter):
         dest='open_page',
         action='store_true',
         help='Open the page in your browser'
+    )
+    amdahl_parser.add_argument(
+        '--lens',
+        action='store_true',
+        help='Write the lens page: switch lenses, try changes, and ask a model for a new one'
+    )
+    amdahl_parser.add_argument(
+        '--tasks',
+        dest='tasks_dir',
+        metavar='FOLDER',
+        help='Read the task files in FOLDER; needs no project'
     )
 
 
