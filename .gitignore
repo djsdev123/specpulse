@@ -181,3 +181,4 @@ tasks/
 
 
 .specpulse/
+.atomic/.atomic-index/

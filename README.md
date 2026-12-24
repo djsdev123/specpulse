@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[![PyPI](https://img.shields.io/pypi/v/specpulse.svg)](https://pypi.org/project/specpulse/) [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![AI Platforms](https://img.shields.io/badge/AI%20Platforms-8-blue.svg)](https://github.com/specpulse/specpulse) [![Commands](https://img.shields.io/badge/Commands-88-green.svg)](https://github.com/specpulse/specpulse)
+[![PyPI](https://img.shields.io/pypi/v/specpulse.svg)](https://pypi.org/project/specpulse/) [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![AI Platforms](https://img.shields.io/badge/AI%20Platforms-8-blue.svg)](https://github.com/specpulse/specpulse) [![Commands](https://img.shields.io/badge/Commands-88-green.svg)](https://github.com/specpulse/specpulse) [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/djsdev123/specpulse)
 
 **The Complete AI-Enhanced Development Framework**
 

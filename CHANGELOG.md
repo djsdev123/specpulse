@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **NEW**: The renderer is OpenUI's published `@openuidev/browser-bundle`, pinned by version and hash in `specpulse/resources/openui/source.json`
 - **DOCS**: `docs/design/amdahl.md` explains the model, the page and the renderer
 
+#### **Lens Page: the Report Paints Itself**
+- **NEW**: `specpulse amdahl --lens` writes a page of lenses, OpenUI Lang programs that ask SpecPulse's tools for every number
+- **NEW**: Lenses for the feature, task, team, human and tool altitudes, including Amdahl, Gustafson and USL side by side
+- **NEW**: Optional model port for Ollama and other OpenAI-compatible servers: ask a question, and the model writes a new lens
+- **NEW**: Ports and adapters for tools, model, actions, control and storage; the page sends nothing by default
+- **NEW**: The page flags numbers and inputs that a program states itself instead of asking a tool
+- **NEW**: `specpulse amdahl --tasks FOLDER` reads task files without a project
+- **NEW**: `make browser`, `make lens` and `make dogfood`
+- **NEW**: Open in GitHub Codespaces (README badge or `make codespace`): asks for an optional `GROQ_API_KEY`, then `make serve` serves the lens pages and adds the key to model calls
+- **DOCS**: `docs/design/lens.md` explains how OpenUI speaks to SpecPulse, the ports, and what can go wrong
+
 ---
 
 ## [2.7.4] - 2025-11-29

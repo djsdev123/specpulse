@@ -1,0 +1,22 @@
+{
+  "name": "SpecPulse lenses",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "features": {
+    "ghcr.io/devcontainers-extra/features/caddy:1": {}
+  },
+  "secrets": {
+    "GROQ_API_KEY": {
+      "description": "Optional. With a Groq key, the lens page can ask a model for a new lens. Leave it empty to use the page without a model.",
+      "documentationUrl": "https://console.groq.com/keys"
+    }
+  },
+  "postCreateCommand": "pip install --user -e .",
+  "postAttachCommand": "make serve",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    "8765": {
+      "label": "SpecPulse lenses",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}
